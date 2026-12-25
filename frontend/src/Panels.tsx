@@ -11,6 +11,7 @@ import {
   type Provider,
   type Summary,
 } from "./api";
+import { AiSetup } from "./AiSetup";
 import BookImg from "./BookImg";
 import Markdown from "./Markdown";
 import { LOCAL } from "./mode";
@@ -153,11 +154,12 @@ export function SummaryPanel({ bookId, idx, title }: { bookId: string; idx: numb
             Generate summary
           </button>
           <p className="muted small">
-            For the best quality, ask Claude Code to <em>“enrich”</em> this book — see ENRICH.md.
+            {LOCAL && "Sends the chapter to Google’s Gemini. "}For the best quality, ask Claude Code to <em>“enrich”</em> this book
+            {LOCAL ? " on the PC." : " — see ENRICH.md."}
           </p>
         </div>
       )}
-      {busy && <p className="muted">Summarising… with the local model this can take a minute or two.</p>}
+      {busy && <p className="muted">{LOCAL ? "Summarising… this can take up to a minute." : "Summarising… with the local model this can take a minute or two."}</p>}
       {err && <p className="err-text">{err}</p>}
       {sum && (
         <>
@@ -362,7 +364,7 @@ export function SettingsPanel() {
       <DictionaryDownload />
       <label>AI helpers</label>
       {LOCAL ? (
-        <p className="muted">Not available on this site yet. Everything else works without AI.</p>
+        <AiSetup />
       ) : st ? (
         <ul className="status">
           <li className={st.gemini.configured ? (st.gemini.rate_limited ? "warn" : "ok") : "off"}>

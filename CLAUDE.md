@@ -25,6 +25,7 @@ Personal AI reading companion (see SPEC.md). Single user, local-first, zero paid
 - Server-less site (the chosen way to host, see SITE.md): `npm run build:site` (vite `--mode site`, `LOCAL` in `mode.ts`) → `frontend/dist-site`.
   `tools/make_book_file.py` packs a processed book into `book-files/<title>.marginalia` (zip; never publish these);
   `tools/publish_books.py` uploads them + `library.json` + small covers to the user's PRIVATE GitHub repo (`book-files/` is its own git repo; refuses public ones);
+  `local/gemini.ts` (key in localStorage, model fallback, answers kept in IndexedDB `ai`) + `prompts.ts` (must stay word-for-word like `ai.py`/`knowledge.py`) + `study.ts` (people/timeline build) + `AiSetup.tsx` = AI on the site;
   `local/github.ts` + `Shelf.tsx` = list/download/update from that repo with a read-only key kept in localStorage.
   Vercel: `vercel.json` (build + security headers; a new outside address must be added to its Content-Security-Policy; `preview:site` sends the same headers).
   The app repo is public: `.gitignore` keeps all of `data/` out except `data/dictionary/`; commit with the GitHub noreply email.

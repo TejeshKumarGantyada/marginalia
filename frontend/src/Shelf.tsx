@@ -196,7 +196,7 @@ export function ConnectDialog({ shelf, onClose }: { shelf: Shelf; onClose: () =>
               Connected to <b>{c.repo}</b>, {shelf.list.length} books.
             </p>
             <p className="muted small">
-              To set up another device, copy the setup code and paste it there. It contains your key, so treat it like a password.
+              To set up another device, copy the setup code and paste it there. It contains your GitHub key, and your Gemini key if you added one, so treat it like a password.
             </p>
             <div className="connect-actions">
               <button className="btn primary" onClick={copy}>

@@ -1,6 +1,12 @@
 /** The reader's API without a server: same functions and results as the Python backend, from browser storage. */
-import { entityKey, type Block, type CrossLink, type Grade, type Links, type Passage, type Recap, type ServerApi, type VocabWord } from "../api";
+import {
+  entityKey, type Block, type CrossLink, type Definition, type Grade, type Knowledge, type Links, type Passage, type Recap,
+  type ServerApi, type Summary, type VocabWord,
+} from "../api";
+import { cached, complete, geminiKey, keepAnswer, model, parseJson, rateLimited, savedAnswer } from "./gemini";
+import { askPrompt, definePrompt, explainPrompt, recapPrompt, summaryPrompt } from "./prompts";
 import { mentions, search, searchable, type Searchable } from "./search";
+import { collect } from "./study";
 import {
   all, byBook, forgetImages, get, ofBook, patch, tx,
   type BookState, type HighlightRow, type LocalBlock, type StoredBook, type VocabRow,
@@ -9,10 +15,6 @@ import { readZip } from "./zip";
 
 /** Same format as the backend's timestamps: "2026-01-31 08:15:00", in UTC. */
 const ts = (d = new Date()) => d.toISOString().slice(0, 19).replace("T", " ");
-const NO_AI = "AI answers aren't available on this site yet.";
-const noAi = async (): Promise<never> => {
-  throw new Error(NO_AI);
-};
 const onlyOnPc = async (): Promise<never> => {
   throw new Error("This is only available in Marginalia on the PC.");
 };
@@ -45,6 +47,31 @@ async function indexOf(b: StoredBook, keep = true) {
   const t = await blocksOf(b, keep);
   return (t.index ??= searchable(t.blocks));
 }
+
+// ---------------------------------------------------------------- summaries and people: from the book file, else made here with AI
+
+const AI = "gemini" as const;
+/** An AI answer belongs to one version of the book's text. */
+const madeKey = (what: string, b: StoredBook, ...rest: (string | number)[]) => [what, 1, b.id, b.hash || "", ...rest];
+const chapterText = async (id: string, idx: number, upto = Infinity) =>
+  ((await get<Block[]>("blocks", [id, idx])) || []).filter((x) => (x.kind === "p" || x.kind === "h") && x.seq <= upto).map((x) => x.text).join("\n\n");
+async function summaryOf(b: StoredBook, idx: number) {
+  const own = b.summaries[String(idx)];
+  if (own) return own;
+  const made = await savedAnswer<Summary>(madeKey("summary", b, idx));
+  return made ? { summary: made, provider: AI } : null;
+}
+async function shortsOf(b: StoredBook): Promise<Record<string, string>> {
+  const list = await Promise.all(b.chapters.map(async (c) => [String(c.idx), (await summaryOf(b, c.idx))?.summary.short || ""]));
+  return Object.fromEntries(list.filter(([, s]) => s));
+}
+async function knowledgeOf(b: StoredBook): Promise<StoredBook["knowledge"]> {
+  if (b.knowledge.data) return b.knowledge;
+  const made = await savedAnswer<Knowledge["data"]>(madeKey("knowledge", b));
+  return made ? { data: made, provider: AI } : b.knowledge;
+}
+const jobs = new Map<string, NonNullable<Knowledge["job"]>>();
+const titleOf = async (id: string) => (await stateOf(await stored(id))).title;
 
 // ---------------------------------------------------------------- adding books
 
@@ -287,9 +314,17 @@ export const localApi: ServerApi = {
     return ok;
   },
   overview: async (id) =>
-    Object.fromEntries(Object.entries((await stored(id)).summaries).flatMap(([k, v]) => (v.summary.short ? [[k, v.summary.short]] : []))),
-  summary: async (id, idx) => (await stored(id)).summaries[String(idx)] || { summary: null, provider: null },
-  makeSummary: noAi,
+    shortsOf(await stored(id)),
+  summary: async (id, idx) => (await summaryOf(await stored(id), idx)) || { summary: null, provider: null },
+  makeSummary: async (id, idx) => {
+    const b = await stored(id);
+    const text = await chapterText(id, idx);
+    if (text.split(/\s+/).length < 40) throw new Error("This chapter is too short to summarise");
+    const chapter = b.chapters.find((c) => c.idx === idx)?.title || "";
+    const summary = parseJson<Summary>(await complete(summaryPrompt(await titleOf(id), chapter, text), { json: true, seconds: 90 }));
+    await keepAnswer(madeKey("summary", b, idx), summary);
+    return { summary, provider: AI };
+  },
 
   // ------------------------------------------------------------ search, recap, people…
   search: async (id, q, upto) => {
@@ -309,11 +344,34 @@ export const localApi: ServerApi = {
     }
     return out.sort((a, b) => b.hits.length - a.hits.length);
   },
-  ask: noAi,
+  ask: async (id, question, upto, refresh = false) => {
+    const b = await stored(id);
+    const index = await indexOf(b);
+    const texts = new Map(index.blocks.map((x) => [x.seq, x.text]));
+    const passages = search(index, question, labeller(b), 14, upto).map((p, i) => ({
+      ...p, id: i + 1, chapter_title: b.chapters.find((c) => c.idx === p.chapter)?.title || "",
+    }));
+    const { result: answer, cached: had } = await cached(madeKey("ask", b, question.trim().toLowerCase(), upto ?? "all"), refresh, async () =>
+      (
+        await complete(
+          askPrompt(
+            await titleOf(id),
+            question,
+            passages.map((p) => ({ label: p.label, chapter: p.chapter_title, text: texts.get(p.seq) || "" })),
+            upto !== undefined,
+          ),
+          { seconds: 40 },
+        )
+      ).trim(),
+    );
+    const used = new Set([...answer.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])));
+    return { answer, provider: AI, cached: had, passages: passages.map((p) => ({ ...p, cited: used.has(p.id) })) };
+  },
   recap: async (id): Promise<Recap> => {
     const b = await stored(id);
     const st = await stateOf(b);
-    const short = (idx: number) => b.summaries[String(idx)]?.summary.short || "";
+    const shorts = await shortsOf(b);
+    const short = (idx: number) => shorts[String(idx)] || "";
     const cur = b.chapters.find((c) => c.idx === st.pos_chapter);
     const read = (await blocksOf(b)).blocks.filter((x) => x.kind === "p" && x.seq <= st.pos_seq);
     return {
@@ -328,9 +386,46 @@ export const localApi: ServerApi = {
       last_paragraphs: read.slice(-2).map((x) => x.text),
     };
   },
-  aiRecap: noAi,
-  knowledge: async (id) => ({ ...(await stored(id)).knowledge, job: null }),
-  buildKnowledge: noAi,
+  aiRecap: async (id) => {
+    const b = await stored(id);
+    const st = await stateOf(b);
+    const { result } = await cached(madeKey("recap", b, st.pos_seq), false, async () => {
+      const shorts = await shortsOf(b);
+      const before = b.chapters.filter((c) => c.idx < st.pos_chapter && shorts[c.idx]).map((c) => `- ${shorts[c.idx]}`).join("\n").slice(-4000);
+      const chapter = b.chapters.find((c) => c.idx === st.pos_chapter)?.title || "";
+      return (await complete(recapPrompt(st.title, before, chapter, await chapterText(id, st.pos_chapter, st.pos_seq)), { seconds: 40 })).trim();
+    });
+    return { recap: result, provider: AI };
+  },
+  knowledge: async (id) => ({ ...(await knowledgeOf(await stored(id))), job: jobs.get(id) || null }),
+  buildKnowledge: async (id) => {
+    const running = jobs.get(id);
+    if (running && !running.error) return { started: false };
+    const b = await stored(id);
+    const title = await titleOf(id);
+    const chapters = await Promise.all(
+      b.chapters.filter((c) => !MINOR.test(c.title)).map(async (chapter) => ({ chapter, text: await chapterText(id, chapter.idx) })),
+    );
+    const job = { done: 0, total: chapters.length, error: "" };
+    jobs.set(id, job);
+    (async () => {
+      const index = await indexOf(b);
+      const label = labeller(b);
+      const data = await collect(
+        { id, hash: b.hash || "", title },
+        chapters,
+        {
+          mentions: (name) => mentions(index, name, label),
+          inChapter: (q, idx) => search(searchable(index.blocks.filter((x) => x.chapter_idx === idx)), q, label, 1)[0],
+        },
+        (done) => (job.done = done),
+      );
+      await keepAnswer(madeKey("knowledge", b), data);
+      linksMemo = null;
+      jobs.delete(id);
+    })().catch((e) => (job.error = (e as Error).message));
+    return { started: true };
+  },
   links: async () => {
     const books = await all<StoredBook>("books");
     const key = books.map((b) => `${b.id}:${b.version}`).join();
@@ -338,7 +433,7 @@ export const localApi: ServerApi = {
     const states = new Map((await all<BookState>("state")).map((s) => [s.id, s]));
     const links: Links = { people: {}, glossary: {}, places: {} };
     for (const b of books) {
-      const d = b.knowledge.data;
+      const d = (await knowledgeOf(b)).data;
       const add = (kind: keyof Links, name: string, x: { seq?: number; label?: string }, chapter: number) => {
         const k = entityKey(name);
         const list: CrossLink[] = (k && (links[kind][k] ??= [])) || [];
@@ -451,9 +546,26 @@ export const localApi: ServerApi = {
     return ok;
   },
 
-  // ------------------------------------------------------------ AI (not on the site yet)
-  define: async (_book, _word, _sentence, _paragraph, _refresh, cacheOnly) =>
-    cacheOnly ? { result: null, provider: null, cached: false } : noAi(),
-  explain: noAi,
-  status: async () => ({ gemini: { configured: false, model: "", rate_limited: false }, ollama: { ok: false, model: "" } }),
+  // ------------------------------------------------------------ AI, with the reader's own Gemini key
+  define: async (id, word, sentence, paragraph, refresh = false, cacheOnly = false) => {
+    const key = ["define", 1, word.toLowerCase().trim(), sentence.trim()];
+    if (cacheOnly) {
+      const old = await savedAnswer<Definition>(key);
+      return old ? { result: old, provider: AI, cached: true } : { result: null, provider: null, cached: false };
+    }
+    const r = await cached(key, refresh, async () =>
+      parseJson<Definition>(
+        await complete(definePrompt(await titleOf(id), word.slice(0, 80), sentence.slice(0, 1200), paragraph.slice(0, 6000)), { json: true }),
+      ),
+    );
+    return { ...r, provider: AI };
+  },
+  explain: async (id, mode, selected, paragraph, lang, refresh = false) => {
+    const t = selected.slice(0, 6000);
+    const r = await cached(["explain", 1, mode, lang, t.trim()], refresh, async () =>
+      (await complete(explainPrompt(mode, await titleOf(id), t, paragraph.slice(0, 6000), lang), { seconds: 30 })).trim(),
+    );
+    return { ...r, provider: AI };
+  },
+  status: async () => ({ gemini: { configured: !!geminiKey(), model, rate_limited: rateLimited() }, ollama: { ok: false, model: "" } }),
 };

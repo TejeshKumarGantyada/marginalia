@@ -774,7 +774,8 @@ a.card-title:hover { color: var(--accent); }
 .card-tools .get-book { color: var(--accent); font-weight: 600; }
 .connect h3 { margin: 0 0 12px; font-family: var(--serif); }
 .connect label { display: block; margin: 12px 0 6px; font-size: 14px; }
-.connect input {
+.ai-setup label { display: block; margin: 12px 0 6px; font-size: 14px; }
+.connect input, .ai-setup input {
   width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; font-size: 16px; color: inherit;
   border: 1px solid var(--line, #ccc); border-radius: 10px; background: var(--surface);
 }

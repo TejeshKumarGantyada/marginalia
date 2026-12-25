@@ -184,7 +184,7 @@ export function ExplorePanel({
               Build them with AI
             </button>
             <p className="muted small">
-              Reads each chapter with Gemini (free). For the best quality, ask Claude Code to <em>“enrich”</em> the book.
+              {LOCAL ? "Sends the whole book to Google’s Gemini, chapter by chapter. Keep this page open meanwhile." : "Reads each chapter with Gemini (free)."} For the best quality, ask Claude Code to <em>“enrich”</em> the book.
             </p>
           </>
         )}

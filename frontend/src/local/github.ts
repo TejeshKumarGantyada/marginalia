@@ -1,13 +1,14 @@
 /** Books in the reader's own private GitHub repo (uploaded by tools/publish_books.py).
  *  The read-only key is kept in this browser and sent to GitHub only. */
 import { addBook } from "./api";
+import { geminiKey, keepGeminiKey } from "./gemini";
 import { forgetImages, get, tx } from "./store";
 
 const API: string = import.meta.env.VITE_GITHUB_API || "https://api.github.com"; // changed only for testing
 const KEY = "marginalia.github";
 const LIST = "marginalia.github.library";
 
-export type Connection = { repo: string; token: string };
+export type Connection = { repo: string; token: string; gemini?: string }; // gemini: only inside a setup code
 export type RemoteBook = {
   id: string;
   title: string;
@@ -30,16 +31,16 @@ export const connection = () => read<Connection>(KEY);
 /** The list as last seen, so the shelf also shows without a connection. */
 export const savedLibrary = () => read<RemoteBook[]>(LIST) || [];
 
-/** Everything another device needs, as one line to copy. Contains the key. */
-export const setupCode = (c: Connection) => "marginalia1." + btoa(JSON.stringify([c.repo, c.token])).replace(/=+$/, "");
+/** Everything another device needs, as one line to copy. Contains the GitHub key, and the Gemini key when there is one. */
+export const setupCode = (c: Connection) => "marginalia1." + btoa(JSON.stringify([c.repo, c.token, geminiKey()])).replace(/=+$/, "");
 
 /** What was typed into the form -> a connection. Accepts name/repo, a GitHub address, or a setup code. */
 export function parseConnection(where: string, token: string): Connection {
   const text = where.trim();
   if (text.startsWith("marginalia1.")) {
     try {
-      const [repo, key] = JSON.parse(atob(text.slice(12)));
-      return parseConnection(String(repo), String(key));
+      const [repo, key, gemini] = JSON.parse(atob(text.slice(12)));
+      return { ...parseConnection(String(repo), String(key)), gemini: gemini ? String(gemini) : undefined };
     } catch {
       throw new Error("That setup code is incomplete. Copy it again on the other device.");
     }
@@ -83,7 +84,8 @@ export async function fetchLibrary(c: Connection): Promise<RemoteBook[]> {
 /** Checks the connection by reading the library, then remembers both. */
 export async function connect(c: Connection): Promise<RemoteBook[]> {
   const books = await fetchLibrary(c);
-  localStorage.setItem(KEY, JSON.stringify(c));
+  localStorage.setItem(KEY, JSON.stringify({ repo: c.repo, token: c.token }));
+  if (c.gemini) keepGeminiKey(c.gemini);
   localStorage.setItem(LIST, JSON.stringify(books));
   return books;
 }

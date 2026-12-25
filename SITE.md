@@ -46,7 +46,8 @@ Copy the key when it is shown (it starts with `github_pat_`); GitHub shows it on
 
 **d. Connect the site.** At the bottom of the library: **Connect your GitHub library**, then the repo and the key.
 For the next device, open **GitHub library settings** > **Copy setup code** and paste that code there instead.
-The code contains the key: treat it like a password. If it ever gets out, delete the key on GitHub.
+The code contains the key, and your Gemini key if you added one (step 5): treat it like a password. If it ever gets out,
+delete the keys on GitHub and in Google AI Studio.
 
 - Books already on a device show **Update** when the repo has a newer version. Highlights and your place are kept.
 - To take a book out of the repo, delete its file from `book-files\` and run the upload again. It still stays in the
@@ -81,7 +82,20 @@ updates the site.
 **Add to Home screen** in the browser menu.
 
 Anyone who finds the address sees an empty reader, never your books. Search engines are asked not to list it. The page
-may only contact itself, GitHub, the map tiles and Google Fonts (`Content-Security-Policy` in `vercel.json`).
+may only contact itself, GitHub, Gemini, the map tiles and Google Fonts (`Content-Security-Policy` in `vercel.json`).
+
+## 5. AI answers (optional)
+Word meanings in context, simplify, explain, translate, Ask, AI recaps, and summaries / people / timeline for books that
+aren't enriched. The browser asks Google's Gemini directly, with your own key.
+
+1. Make a key on https://aistudio.google.com/apikey . To be sure it stays free, use a project **without billing**.
+2. In the site: **AI answers** at the bottom of the library (or Reading settings), paste the key, **Save key**.
+
+- Nothing is sent until you press an AI button; tapping a word only opens the offline dictionary and saved answers.
+- What you ask about (the passage, or the chapter for a summary) goes to Google. On the free plan Google may use it to
+  improve its products.
+- Answers are saved on the device and open offline later. They are not in the backup file.
+- When the free limit is reached, the site tries lighter models first, then asks you to wait.
 
 ## What to know
 - Adding a newer file of the same book updates it. Highlights, words and your place are kept.
@@ -89,6 +103,3 @@ may only contact itself, GitHub, the map tiles and Google Fonts (`Content-Securi
 - Highlights, words and positions live only in that browser. **Save a backup file** (bottom of the library) and add that
   file on another device with **+ Add book**: it merges, and never deletes anything.
 - Offline use needs HTTPS (or localhost), which Vercel and GitHub Pages both give.
-
-## Not built yet
-- AI answers (Ask, explain, translate, AI recap) with your own Gemini key

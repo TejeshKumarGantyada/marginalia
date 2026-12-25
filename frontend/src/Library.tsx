@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, coverUrl, type Book } from "./api";
 import { Snippet } from "./Explore";
 import { downloadBook, offlineInfo, offlineSupported } from "./offline";
+import { AiDialog } from "./AiSetup";
 import BookImg from "./BookImg";
 import { makeBackup, restoreBackup, saveFile } from "./local/api";
 import { LOCAL } from "./mode";
@@ -30,6 +31,8 @@ export default function Library() {
 
   const shelf = useShelf(refresh); // stays empty on the PC version, where nothing connects it
   const [connecting, setConnecting] = useState(false);
+  const [aiSetup, setAiSetup] = useState(false);
+  const closeAi = useCallback(() => setAiSetup(false), []);
   const closeConnect = useCallback(() => setConnecting(false), []);
 
   useEffect(() => {
@@ -278,9 +281,13 @@ export default function Library() {
         <p className="lib-foot">
           <button className="btn" onClick={() => setConnecting(true)}>
             {shelf.connected ? "GitHub library settings" : "Connect your GitHub library"}
+          </button>{" "}
+          <button className="btn" onClick={() => setAiSetup(true)}>
+            AI answers
           </button>
         </p>
       )}
+      {aiSetup && <AiDialog onClose={closeAi} />}
       {connecting && <ConnectDialog shelf={shelf} onClose={closeConnect} />}
       {LOCAL && books && (
         <p className="muted small lib-foot">

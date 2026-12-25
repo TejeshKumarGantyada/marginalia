@@ -63,14 +63,16 @@ export type HighlightRow = {
   created_at: string;
 };
 
-export type StoreName = "books" | "blocks" | "images" | "state" | "vocab" | "highlights";
+export type StoreName = "books" | "blocks" | "images" | "state" | "vocab" | "highlights" | "ai";
 
 let opening: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
   return (opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const r = indexedDB.open("marginalia", 1);
-    r.onupgradeneeded = () => {
+    const r = indexedDB.open("marginalia", 2);
+    r.onupgradeneeded = (e) => {
       const d = r.result;
+      if (e.oldVersion < 2) d.createObjectStore("ai"); // question -> saved AI answer
+      if (e.oldVersion >= 1) return;
       d.createObjectStore("books", { keyPath: "id" });
       d.createObjectStore("blocks"); // [book id, chapter] -> LocalBlock[]
       d.createObjectStore("images"); // [book id, "cover" | "figures/3" | "pages/7"] -> Blob
