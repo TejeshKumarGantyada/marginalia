@@ -10,6 +10,7 @@ export const offlineSupported = () => "serviceWorker" in navigator && window.isS
 export function registerServiceWorker() {
   if (!offlineSupported()) return;
   navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+  navigator.storage?.persist?.().catch(() => {}); // ask that books and highlights are not cleared when the phone runs low on space
   // the very first visit loads the app before the worker is in charge: hand it those files so the app opens offline too
   navigator.serviceWorker.ready
     .then((reg) => {

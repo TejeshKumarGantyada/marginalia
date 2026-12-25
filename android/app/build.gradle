@@ -1,0 +1,33 @@
+plugins { id 'com.android.application' }
+
+def signing = new Properties()
+def signingFile = rootProject.file('signing/signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace 'app.marginalia.reader'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'app.marginalia.reader'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        // the site this app shows; its /.well-known/assetlinks.json must name this app's signing key
+        resValue 'string', 'site_url', 'https://marginalia-five-zeta.vercel.app/'
+        manifestPlaceholders = [siteHost: 'marginalia-five-zeta.vercel.app']
+    }
+    signingConfigs {
+        release {
+            storeFile rootProject.file('signing/marginalia.jks')
+            storePassword signing['storePassword']
+            keyAlias 'marginalia'
+            keyPassword signing['storePassword']
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.release; minifyEnabled true; shrinkResources true
+        proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }

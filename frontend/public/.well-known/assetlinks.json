@@ -1,0 +1,6 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": { "namespace": "android_app", "package_name": "app.marginalia.reader", "sha256_cert_fingerprints": ["3F:58:A2:D3:49:7E:E7:5B:E0:D8:AA:85:38:30:CC:F8:79:90:A8:D4:45:68:ED:29:5A:10:F3:C6:DA:85:08:FF"] }
+  }
+]

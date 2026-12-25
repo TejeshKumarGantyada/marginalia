@@ -31,6 +31,8 @@ Personal AI reading companion (see SPEC.md). Single user, local-first, zero paid
   The app repo is public: `.gitignore` keeps all of `data/` out except `data/dictionary/`; commit with the GitHub noreply email.
   `src/local/` = `zip.ts`, `store.ts` (IndexedDB), `search.ts` (FTS5-like search), `api.ts` (`localApi`, same shape as the server `api`:
   a new endpoint in `api.ts` needs a version there too). Show covers/figures/pages with `<BookImg>`, never a bare `<img>`.
+- Android app (ANDROID.md): `android/` = Trusted Web Activity showing the live site in Chrome; no app code of its own. `tools/build_android.ps1` → `Marginalia.apk`.
+  Signing key in `android/signing/` (git-ignored, never publish); its fingerprint is in `frontend/public/.well-known/assetlinks.json`, which must stay live or the app shows an address bar.
 - Server copy (not in use): DEPLOY.md (Oracle Always Free). `deploy/deploy.ps1` (first|update|backup) uploads and runs `deploy/setup.sh`
   (venv, systemd `marginalia`, Caddy HTTPS on <ip>.sslip.io). `auth.py` = password login, only when MARGINALIA_PASSWORD is set.
 - Python: always use `backend\.venv\Scripts\python`. Build frontend: `cd frontend; npm run build`.

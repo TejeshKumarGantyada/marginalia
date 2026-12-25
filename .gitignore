@@ -15,3 +15,11 @@ frontend/dist/
 frontend/dist-site/
 .claude/settings.local.json
 .vercel/
+# Android app: the signing key is private (losing it means the app can't be updated in place), the rest is build output
+android/signing/
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+*.apk
+*.jks
