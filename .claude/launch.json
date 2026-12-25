@@ -1,0 +1,30 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "marginalia-test",
+      "runtimeExecutable": "backend\\.venv\\Scripts\\python",
+      "runtimeArgs": [
+        "-m",
+        "uvicorn",
+        "app.main:app",
+        "--app-dir",
+        "backend",
+        "--port",
+        "8765"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "marginalia-site",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "preview:site"
+      ],
+      "port": 4180
+    }
+  ]
+}

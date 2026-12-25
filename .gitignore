@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+# everything in data/ is private, except the free WordNet dictionary (the site build needs it)
+/data/*
+!/data/dictionary/
+Raw PDFs/
+book-files/
+*.marginalia
+marginalia-backup*
+backend/.venv/
+__pycache__/
+frontend/node_modules/
+frontend/dist/
+frontend/dist-site/
+.claude/settings.local.json
+.vercel/
