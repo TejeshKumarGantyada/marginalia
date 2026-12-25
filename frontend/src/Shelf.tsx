@@ -82,35 +82,33 @@ export function DownloadButton({ shelf, book, label }: { shelf: Shelf; book: Rem
   );
 }
 
-/** Books that are in the repo but not on this device. */
-export function RemoteShelf({ shelf, have }: { shelf: Shelf; have: Set<string> }) {
-  const rest = shelf.list.filter((b) => !have.has(b.id));
-  if (!shelf.connected || (!rest.length && !shelf.error)) return null;
+const missing = (shelf: Shelf, have: Set<string>) => (shelf.connected ? shelf.list.filter((b) => !have.has(b.id)) : []);
+
+export function DownloadAll({ shelf, have }: { shelf: Shelf; have: Set<string> }) {
+  const rest = missing(shelf, have);
+  if (rest.length < 2 || rest.every((b) => typeof shelf.progress[b.id] === "number")) return null;
   return (
-    <section className="remote">
-      <header>
-        <h2>In your GitHub library</h2>
-        {rest.length > 1 && (
-          <button className="link" onClick={() => rest.forEach(shelf.start)}>
-            Download all · {mb(rest.reduce((n, b) => n + b.size, 0))}
-          </button>
-        )}
-      </header>
-      {shelf.error && (
-        <p className="err-text">
-          {shelf.error}{" "}
-          <button className="link" onClick={shelf.refresh}>
-            Try again
-          </button>
-        </p>
-      )}
-      <div className="shelf">
-        {rest.map((b, i) => (
-          <RemoteCard key={b.id} shelf={shelf} b={b} i={i} />
-        ))}
-      </div>
-    </section>
+    <button className="link" onClick={() => rest.forEach(shelf.start)}>
+      ↓ Download {rest.length === shelf.list.length ? "all" : `the other ${rest.length}`} · {mb(rest.reduce((n, b) => n + b.size, 0))}
+    </button>
   );
+}
+
+export function ShelfError({ shelf }: { shelf: Shelf }) {
+  if (!shelf.error) return null;
+  return (
+    <p className="err-text">
+      {shelf.error}{" "}
+      <button className="link" onClick={shelf.refresh}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
+/** Books that are in the repo but not on this device, on the same shelf as the others. */
+export function RemoteCards({ shelf, have, from }: { shelf: Shelf; have: Set<string>; from: number }) {
+  return missing(shelf, have).map((b, i) => <RemoteCard key={b.id} shelf={shelf} b={b} i={from + i} />);
 }
 
 function RemoteCard({ shelf, b, i }: { shelf: Shelf; b: RemoteBook; i: number }) {
@@ -125,23 +123,30 @@ function RemoteCard({ shelf, b, i }: { shelf: Shelf; b: RemoteBook; i: number })
   const p = shelf.progress[b.id];
   return (
     <div className="card remote-card" style={{ ["--i" as string]: i }}>
-      <button className="cover" onClick={() => shelf.start(b)} aria-label={`Download ${b.title}`}>
+      <button className="cover" onClick={() => shelf.start(b)} aria-label={`Download ${b.title}, ${mb(b.size)}`} title="Tap to download to this device">
         {cover ? <BookImg src={cover} alt="" /> : <span className="cover-title">{b.title}</span>}
+        {typeof p !== "number" && <span className="get-badge">↓ {mb(b.size)}</span>}
         {typeof p === "number" && (
           <div className="cover-overlay">
             <div className="ring" style={{ ["--p" as string]: `${Math.round(p * 100)}` }}>
-              {Math.round(p * 100)}%
+              {p ? `${Math.round(p * 100)}%` : "…"}
             </div>
           </div>
         )}
       </button>
       <div className="card-body">
-        <div className="card-title">{b.title}</div>
-        {b.author && <div className="card-author">{b.author}</div>}
-        <div className="card-tools">
-          <DownloadButton shelf={shelf} book={b} label={`↓ Download · ${mb(b.size)}`} />
+        <div className="card-title" title={b.title}>
+          {b.title}
         </div>
-        {typeof p === "string" && <small className="err-text">{p}</small>}
+        {b.author && <div className="card-author">{b.author}</div>}
+        {typeof p === "string" && (
+          <small className="err-text">
+            {p}{" "}
+            <button className="link small" onClick={() => shelf.start(b)}>
+              Try again
+            </button>
+          </small>
+        )}
       </div>
     </div>
   );

@@ -688,7 +688,8 @@ body, .topbar, .drawer, .popover, .statusbar, .flashcard { transition: backgroun
 /* ---------- library */
 .library { isolation: isolate; }
 .library::before {
-  content: ""; position: absolute; inset: -40px 0 auto; height: 340px; z-index: -1; pointer-events: none;
+  content: ""; position: fixed; inset: 0 0 auto; height: 420px; z-index: -1; pointer-events: none; /* whole window, faded out below */
+  -webkit-mask-image: linear-gradient(#000 30%, transparent); mask-image: linear-gradient(#000 30%, transparent);
   background: radial-gradient(ellipse at 20% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 65%),
     radial-gradient(ellipse at 90% 10%, var(--mark), transparent 55%);
   opacity: 0.8;
@@ -765,11 +766,13 @@ a.card-title:hover { color: var(--accent); }
 @media (max-width: 420px) { .add-word { display: none; } .lib-actions { gap: 4px; } .lib-actions .btn { padding: 8px 12px; } .lib-header .brand h1 { font-size: 20px; } .lib-header .brand { gap: 8px; } }
 
 /* books in the private GitHub repo (server-less site) */
-.remote { margin-top: 36px; }
-.remote > header { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
-.remote h2 { font-family: var(--serif); font-size: 20px; font-weight: 600; margin: 0; }
 .remote-card button.cover { border: none; padding: 0; width: 100%; cursor: pointer; font: inherit; color: inherit; }
-.remote-card .cover img { opacity: 0.72; }
+.remote-card .cover img { opacity: 0.6; transition: opacity 0.2s; }
+.remote-card .cover:hover img { opacity: 0.85; }
+.get-badge {
+  position: absolute; right: 8px; bottom: 8px; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--surface); color: var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
 .cover-title { display: grid; place-items: center; height: 100%; padding: 14px; font-family: var(--serif); }
 .card-tools .get-book { color: var(--accent); font-weight: 600; }
 .connect h3 { margin: 0 0 12px; font-family: var(--serif); }
@@ -780,3 +783,54 @@ a.card-title:hover { color: var(--accent); }
   border: 1px solid var(--line, #ccc); border-radius: 10px; background: var(--surface);
 }
 .connect-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+/* library page: continue reading, one shelf, a menu per book */
+.lib-header { padding: 26px 0 20px; }
+.lib-search { margin-bottom: 28px; }
+.continue {
+  display: flex; gap: 24px; align-items: center; padding: 20px; margin-bottom: 36px; border-radius: 20px; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line); transition: border-color 0.2s, box-shadow 0.2s;
+}
+.continue:hover { border-color: var(--accent); box-shadow: var(--shadow); }
+.continue .cover { width: 124px; flex: none; }
+.continue-body { flex: 1; min-width: 0; max-width: 560px; }
+.continue-label { color: var(--accent); font-size: 13px; font-weight: 600; }
+.continue h2 {
+  font-family: var(--serif); font-weight: 600; font-size: 24px; line-height: 1.25; margin: 6px 0 4px;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.continue .bar { height: 5px; border-radius: 3px; margin: 16px 0; }
+.continue-foot { display: flex; align-items: center; gap: 14px; }
+.shelf-head { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+.shelf-head h2 { font-family: var(--serif); font-size: 21px; font-weight: 600; margin: 0; }
+.shelf-head h2 small { font-family: var(--sans); font-size: 14px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+.shelf { gap: 32px 24px; }
+.card { position: relative; }
+.card:has(.menu) { z-index: 5; }
+.card-top { position: relative; display: flex; align-items: flex-start; gap: 4px; }
+.card-top .card-title { flex: 1; min-width: 0; }
+.shelf .card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.shelf .card-author { margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-tools:empty { display: none; }
+.card-menu { flex: none; }
+.menu-btn {
+  width: 32px; height: 32px; margin: -5px -6px 0 0; border: none; background: none; border-radius: 50%; color: var(--muted);
+  font-size: 20px; line-height: 1;
+}
+.menu-btn:hover, .open .menu-btn { background: var(--surface-2); color: var(--text); }
+.menu {
+  position: absolute; left: 0; right: 0; top: 32px; z-index: 6; padding: 6px; /* as wide as its book, so never off the screen */ border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); animation: fade 0.12s;
+}
+.menu button { display: block; width: 100%; text-align: left; border: none; background: none; padding: 10px 12px; border-radius: 9px; font-size: 14px; }
+.menu button:hover { background: var(--surface-2); }
+.menu .danger { color: var(--danger); }
+.menu .offline-prog { display: block; padding: 10px 12px; }
+@media (max-width: 720px) {
+  .shelf { gap: 24px 16px; }
+  .continue { gap: 16px; padding: 14px; margin-bottom: 28px; }
+  .continue .cover { width: 92px; }
+  .continue h2 { font-size: 18px; }
+  .continue .bar { margin: 12px 0; }
+  .continue-foot small { white-space: nowrap; }
+}

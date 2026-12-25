@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, coverUrl, type Book } from "./api";
 import { Snippet } from "./Explore";
 import { downloadBook, offlineInfo, offlineSupported } from "./offline";
@@ -7,7 +7,15 @@ import BookImg from "./BookImg";
 import { makeBackup, restoreBackup, saveFile } from "./local/api";
 import { LOCAL } from "./mode";
 import { useSettings } from "./settings";
-import { ConnectDialog, DownloadButton, RemoteShelf, updateFor, useShelf } from "./Shelf";
+import { ConnectDialog, DownloadAll, DownloadButton, RemoteCards, ShelfError, updateFor, useShelf } from "./Shelf";
+
+/** How far you are in a book, 0–100. */
+const percent = (b: Book) =>
+  b.finished
+    ? 100
+    : b.status === "ready" && (b.pos_seq > 0 || b.pos_page > 1) && b.page_count
+      ? Math.min(100, Math.round((b.pos_page / b.page_count) * 100))
+      : 0;
 
 export default function Library() {
   const [books, setBooks] = useState<Book[] | null>(null);
@@ -102,6 +110,10 @@ export default function Library() {
     refresh();
   }
 
+  const have = new Set(books?.map((b) => b.id));
+  const current = books?.find((b) => b.status === "ready" && !b.finished && percent(b) > 0); // the list starts with the last opened
+  const total = (books?.length || 0) + shelf.list.filter((b) => !have.has(b.id)).length;
+
   return (
     <div
       className={"library" + (drag ? " dragging" : "")}
@@ -179,6 +191,38 @@ export default function Library() {
         </div>
       )}
 
+      {current && (
+        <a className="continue" href={`#/book/${current.id}`}>
+          <div className="cover">
+            <BookImg src={coverUrl(current.id, current.cover_version)} alt="" />
+          </div>
+          <div className="continue-body">
+            <span className="continue-label">Continue reading</span>
+            <h2>{current.title}</h2>
+            {current.author && <div className="card-author">{current.author}</div>}
+            <div className="bar">
+              <span style={{ width: percent(current) + "%" }} />
+            </div>
+            <div className="continue-foot">
+              <span className="btn primary">Continue</span>
+              <small className="muted">
+                {percent(current)}% read
+              </small>
+            </div>
+          </div>
+        </a>
+      )}
+
+      {books && total > 0 && (
+        <div className="shelf-head">
+          <h2>
+            Your books <small>{total}</small>
+          </h2>
+          {LOCAL && <DownloadAll shelf={shelf} have={have} />}
+        </div>
+      )}
+      {LOCAL && <ShelfError shelf={shelf} />}
+
       <div className="shelf">
         {uploading.map((n) => (
           <div className="card processing" key={"up-" + n}>
@@ -194,12 +238,7 @@ export default function Library() {
           const update = LOCAL && updateFor(shelf, b);
           const trouble = shelf.progress[b.id];
           const ready = b.status === "ready";
-          const started = b.pos_seq > 0 || b.pos_page > 1;
-          const pct = b.finished
-            ? 100
-            : ready && started && b.page_count
-              ? Math.min(100, Math.round((b.pos_page / b.page_count) * 100))
-              : 0;
+          const pct = percent(b);
           return (
             <div className={"card " + b.status} key={b.id} style={{ ["--i" as string]: i }}>
               <a
@@ -224,28 +263,22 @@ export default function Library() {
                 )}
               </a>
               <div className="card-body">
-                <a className="card-title" href={ready ? `#/book/${b.id}` : undefined}>
-                  {b.title}
-                </a>
-                {b.author && <div className="card-author">{b.author}</div>}
-                {ready && (
-                  <div className="card-meta">
-                    <div className="bar">
-                      <span style={{ width: pct + "%" }} />
-                    </div>
-                    <small>
-                      {b.finished ? "Finished ✓ · " : pct > 0 ? `${pct}% · ` : ""}
-                      {b.page_count} pages
-                    </small>
-                  </div>
-                )}
-                {typeof trouble === "string" && <small className="err-text">{trouble}</small>}
-                {b.status === "error" && <small className="err-text">{b.message}</small>}
-                <div className="card-tools">
-                  {update && <DownloadButton shelf={shelf} book={update} label="↓ Update" />}
-                  {ready && !LOCAL && <OfflineButton id={b.id} epub={b.format === "epub"} />}
-                  {ready &&
-                    (b.finished || pct > 0 ? (
+                <div className="card-top">
+                  <a className="card-title" href={ready ? `#/book/${b.id}` : undefined} title={b.title}>
+                    {b.title}
+                  </a>
+                  <CardMenu title={b.title}>
+                    {ready && !b.finished && (
+                      <button
+                        onClick={async () => {
+                          await api.markBook(b.id, true);
+                          refresh();
+                        }}
+                      >
+                        Mark as read
+                      </button>
+                    )}
+                    {ready && pct > 0 && (
                       <button
                         onClick={async () => {
                           if (!confirm(`Mark “${b.title}” as unread? Your reading position goes back to the start (highlights, notes and words are kept).`)) return;
@@ -253,30 +286,44 @@ export default function Library() {
                           refresh();
                         }}
                       >
-                        Mark unread
+                        Mark as unread
                       </button>
-                    ) : null)}
-                  {ready && !b.finished && (
-                    <button
-                      onClick={async () => {
-                        await api.markBook(b.id, true);
-                        refresh();
-                      }}
-                    >
-                      Mark read
+                    )}
+                    <button onClick={() => rename(b)}>Edit title and author</button>
+                    {ready && !LOCAL && (
+                      <span className="stay">
+                        <CoverButton book={b} onDone={refresh} />
+                      </span>
+                    )}
+                    {!LOCAL && (b.status === "error" || ready) && <button onClick={() => api.reprocess(b.id).then(refresh)}>Re-process</button>}
+                    <button className="danger" onClick={() => remove(b)}>
+                      {LOCAL ? "Remove from this device" : "Remove"}
                     </button>
-                  )}
-                  <button onClick={() => rename(b)}>Edit</button>
-                  {ready && !LOCAL && <CoverButton book={b} onDone={refresh} />}
-                  {!LOCAL && (b.status === "error" || ready) && <button onClick={() => api.reprocess(b.id).then(refresh)}>Re-process</button>}
-                  <button onClick={() => remove(b)}>Remove</button>
+                  </CardMenu>
+                </div>
+                {b.author && <div className="card-author">{b.author}</div>}
+                {ready && (
+                  <div className="card-meta">
+                    {pct > 0 && !b.finished && (
+                      <div className="bar">
+                        <span style={{ width: pct + "%" }} />
+                      </div>
+                    )}
+                    <small>{b.finished ? "✓ Finished" : pct > 0 ? `${pct}%` : `${b.page_count} pages`}</small>
+                  </div>
+                )}
+                {typeof trouble === "string" && <small className="err-text">{trouble}</small>}
+                {b.status === "error" && <small className="err-text">{b.message}</small>}
+                <div className="card-tools">
+                  {update && <DownloadButton shelf={shelf} book={update} label="↓ Update" />}
+                  {ready && !LOCAL && <OfflineButton id={b.id} epub={b.format === "epub"} />}
                 </div>
               </div>
             </div>
           );
         })}
+        {LOCAL && books && <RemoteCards shelf={shelf} have={have} from={books.length} />}
       </div>
-      {LOCAL && books && <RemoteShelf shelf={shelf} have={new Set(books.map((b) => b.id))} />}
       {LOCAL && books && (
         <p className="lib-foot">
           <button className="btn" onClick={() => setConnecting(true)}>
@@ -299,6 +346,35 @@ export default function Library() {
         </p>
       )}
       {drag && <div className="drop-hint">{LOCAL ? "Drop book files to add them" : "Drop PDFs or EPUBs to add them"}</div>}
+    </div>
+  );
+}
+
+/** The ⋯ button of a book and what it opens. */
+function CardMenu({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    addEventListener("pointerdown", down);
+    addEventListener("keydown", key);
+    return () => {
+      removeEventListener("pointerdown", down);
+      removeEventListener("keydown", key);
+    };
+  }, [open]);
+  return (
+    <div className={"card-menu" + (open ? " open" : "")} ref={box}>
+      <button className="menu-btn" aria-label={`Options for ${title}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        ⋯
+      </button>
+      {open && (
+        <div className="menu" onClick={(e) => !(e.target as Element).closest(".stay") && setOpen(false)}>
+          {children}
+        </div>
+      )}
     </div>
   );
 }
